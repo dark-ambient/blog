@@ -1,3 +1,5 @@
+import { lookupNumbering, numberingFinding } from "./numbering.js";
+
 const ALLOWED = /^[+0-9 ().\-/]+$/;
 const MOBILE = new Set(["45", "50", "51", "53", "57", "60", "66", "69", "72", "73", "78", "79", "88"]);
 
@@ -143,17 +145,118 @@ export function invalidVerdict(error) {
     title: "Niepoprawny numer",
     detail: details[error] || details.invalidCharacters,
     sources: [],
+    findings: [],
+    conflict: false,
     isScamSignal: false,
   };
 }
 
-export function evaluateVerdict({ number, dnoNumbers, numerTel, numerTelFailed = false }) {
-  const onLocalDno = Boolean(dnoNumbers?.has(number.national));
-  const onRemoteDno = Boolean(numerTel?.isDno || numerTel?.spamLabel === "dno_spoofing");
+export const SOURCE_NAMES = {
+  dno: "Wykaz DNO UKE",
+  numerTel: "NumerTel.pl",
+  whitelist: "NumerTel.pl — Biała Lista infolinii",
+};
 
-  if (onLocalDno || onRemoteDno) {
-    const sources = ["Wykaz DNO UKE"];
-    if (numerTel) sources.push("NumerTel.pl");
+const NUMERTEL_LABELS = {
+  niebezpieczny: ["danger", "Publiczne opinie wskazują na oszustwo albo agresywny spam."],
+  podejrzany: ["suspicious", "Są zgłoszenia, że ten numer bywa używany do naciągania."],
+  zgloszony: ["suspicious", "Pojawiły się pierwsze zgłoszenia. Traktuj rozmowę ostrożnie."],
+  raczej_bezpieczny: ["safe", null],
+  brak_danych: ["neutral", null],
+};
+
+export function dnoFinding(number, dnoNumbers) {
+  const base = { id: "uke_dno", name: SOURCE_NAMES.dno, detail: null };
+  if (!dnoNumbers) {
+    return { ...base, matched: false, signal: "unavailable", summary: "Nie udało się wczytać wykazu." };
+  }
+  if (dnoNumbers.has(number.national)) {
+    return {
+      ...base,
+      matched: true,
+      signal: "scam",
+      summary: "Numer tylko do odbierania połączeń. Połączenie przychodzące to podszycie.",
+    };
+  }
+  return { ...base, matched: false, signal: "neutral", summary: "Brak w wykazie." };
+}
+
+export function numerTelFindings(numerTel, numerTelFailed = false) {
+  const base = { id: "numertel", name: SOURCE_NAMES.numerTel };
+  if (!numerTel) {
+    if (!numerTelFailed) return [];
+    return [{ ...base, matched: false, signal: "unavailable", summary: "Nie udało się pobrać danych (sieć albo limit).", detail: null }];
+  }
+
+  const findings = [];
+  const counts = [];
+  if (numerTel.totalOpinions > 0) counts.push(`opinii: ${numerTel.totalOpinions}`);
+  if (numerTel.sightings30d > 0) counts.push(`wzmianek z 30 dni: ${numerTel.sightings30d}`);
+  const countText = counts.length ? ` · ${counts.join(", ")}` : "";
+
+  if (numerTel.isDno || numerTel.spamLabel === "dno_spoofing") {
+    findings.push({ ...base, matched: true, signal: "scam", summary: "Oznaczony jako numer z wykazu DNO.", detail: null });
+  } else {
+    const [signal, explanation] = NUMERTEL_LABELS[numerTel.spamLabel] || NUMERTEL_LABELS.brak_danych;
+    const label = numerTel.spamLabel === "raczej_bezpieczny" ? "raczej bezpieczny" : numerTel.spamLabel;
+    findings.push({
+      ...base,
+      matched: signal !== "neutral",
+      signal,
+      summary: signal === "neutral" ? "Brak opinii o tym numerze." : `Etykieta: ${label}${countText}.`,
+      detail: explanation ? [explanation, ...opinionCounts(numerTel)].join(" ") : null,
+      label: numerTel.spamLabel,
+    });
+  }
+
+  if (numerTel.whitelist?.institution) {
+    const label = numerTel.whitelist.label ? ` (${numerTel.whitelist.label})` : "";
+    findings.push({
+      id: "numertel_whitelist",
+      name: SOURCE_NAMES.whitelist,
+      matched: true,
+      signal: "safe",
+      summary: `Oficjalna infolinia: ${numerTel.whitelist.institution}${label}.`,
+      detail: null,
+    });
+  }
+  return findings;
+}
+
+/** Full lookup: builds one finding per source, then merges them conservatively. */
+export function evaluateVerdict({ number, dnoNumbers, numerTel, numerTelFailed = false, numbering = null }) {
+  const findings = [dnoFinding(number, dnoNumbers)];
+  if (numbering) {
+    findings.push(numberingFinding(lookupNumbering(numbering, number.national), numbering.fetchedAt));
+  }
+  findings.push(...numerTelFindings(numerTel, numerTelFailed));
+  return mergeFindings(findings, { numerTel });
+}
+
+/**
+ * Conservative merge: DNO always wins; a reassuring verdict needs a safe signal and no risk
+ * signal; when sources disagree the more cautious middle verdict is used and `conflict` is set.
+ */
+export function mergeFindings(findings, { numerTel = null } = {}) {
+  const sources = [...new Set(findings.map((f) => f.name))];
+  const bySignal = (...signals) => findings.filter((f) => signals.includes(f.signal));
+  const safe = bySignal("safe");
+  const danger = bySignal("danger");
+  const risky = bySignal("danger", "suspicious");
+  const caution = bySignal("caution");
+  const result = (kind, title, detail, extra = {}) => ({
+    kind,
+    bucket: BUCKETS[kind],
+    title,
+    detail,
+    sources,
+    findings,
+    conflict: false,
+    isScamSignal: kind === "spoofing" || kind === "dangerous" || kind === "suspicious" || kind === "reported",
+    ...extra,
+  });
+
+  if (bySignal("scam").length) {
     let detail =
       "Ten numer jest w wykazie DNO UKE: służy wyłącznie do odbierania połączeń. " +
       "Jeśli ktoś dzwoni z niego do Ciebie, to podszycie (spoofing). " +
@@ -161,77 +264,77 @@ export function evaluateVerdict({ number, dnoNumbers, numerTel, numerTelFailed =
     if (numerTel?.whitelist?.institution) {
       detail += ` NumerTel podaje, że to infolinia: ${numerTel.whitelist.institution}. Nadal nie powinna inicjować połączeń.`;
     }
-    return {
-      kind: "spoofing",
-      bucket: "scam",
-      title: "Oszustwo",
-      detail,
-      sources,
-      isScamSignal: true,
-    };
+    return result("spoofing", "Oszustwo", detail);
   }
 
-  if (numerTel) {
-    if (numerTel.spamLabel === "niebezpieczny") {
-      return opinionVerdict("dangerous", "scam", "Oszustwo", numerTel, "Publiczne opinie wskazują na oszustwo albo agresywny spam.");
-    }
-    if (numerTel.spamLabel === "podejrzany") {
-      return opinionVerdict("suspicious", "suspicious", "Podejrzany", numerTel, "Są zgłoszenia, że ten numer bywa używany do naciągania.");
-    }
-    if (numerTel.spamLabel === "zgloszony") {
-      return opinionVerdict("reported", "suspicious", "Podejrzany", numerTel, "Pojawiły się pierwsze zgłoszenia. Traktuj rozmowę ostrożnie.");
-    }
-    if (numerTel.spamLabel === "raczej_bezpieczny") {
-      return {
-        kind: "likelySafe",
-        bucket: "likely_legitimate",
-        title: "Raczej wiarygodny",
-        detail:
-          "Publiczne źródła nie wskazują na oszustwo. Numer nie jest w wykazie DNO. To nie jest gwarancja — nie podawaj kodów, haseł ani danych karty.",
-        sources: ["NumerTel.pl", "Wykaz DNO UKE"],
-        isScamSignal: false,
-      };
-    }
+  const advice = "Rozłącz się i oddzwoń na numer ze strony banku albo urzędu.";
+
+  if (danger.length && !safe.length) {
+    return result("dangerous", "Oszustwo", [...risky.map((f) => f.detail), advice].join(" "));
   }
 
-  const sources = ["Wykaz DNO UKE"];
-  if (numerTel || numerTelFailed) sources.push("NumerTel.pl");
+  if (risky.length) {
+    const conflict = safe.length > 0;
+    const onlyFirstReports = risky.every((f) => f.id === "numertel" && f.label === "zgloszony");
+    const parts = risky.map((f) => f.detail);
+    if (conflict) parts.push(conflictNote(safe, risky));
+    parts.push(advice);
+    return result(onlyFirstReports ? "reported" : "suspicious", "Podejrzany", parts.join(" "), { conflict });
+  }
+
+  if (safe.length && !caution.length) {
+    const whitelist = safe.find((f) => f.id === "numertel_whitelist");
+    const parts = [];
+    if (whitelist) parts.push(`${whitelist.summary} Oszuści często podszywają się pod takie numery.`);
+    parts.push(
+      "Publiczne źródła nie wskazują na oszustwo. Numer nie jest w wykazie DNO. To nie jest gwarancja — nie podawaj kodów, haseł ani danych karty."
+    );
+    return result("likelySafe", "Raczej wiarygodny", parts.join(" "));
+  }
+
+  const conflict = safe.length > 0 && caution.length > 0;
+  const available = findings.filter((f) => f.signal !== "unavailable" && f.id !== "numertel").map((f) => f.name);
   let extra = "Brak dodatkowych opinii.";
   if (numerTel?.spamLabel === "brak_danych") extra = "NumerTel nie ma opinii o tym numerze.";
-  if (numerTelFailed) extra = "Nie udało się pobrać opinii z NumerTel. Wynik opiera się na wykazie DNO.";
-  let detail =
-    extra +
-    " Brak numeru w wykazie DNO nie oznacza, że połączenie jest bezpieczne. " +
-    "Prawdziwy bank ani policja nie proszą o przelew na „konto techniczne”, kody SMS ani instalację aplikacji.";
+  if (bySignal("unavailable").some((f) => f.id === "numertel")) {
+    extra = `Nie udało się pobrać opinii z NumerTel. Wynik opiera się na: ${available.join(", ")}.`;
+  }
+  const parts = [...caution.map((f) => f.detail)];
+  if (conflict) parts.push(conflictNote(safe, caution));
+  parts.push(
+    extra,
+    "Brak numeru w wykazie DNO nie oznacza, że połączenie jest bezpieczne. " +
+      "Prawdziwy bank ani policja nie proszą o przelew na „konto techniczne”, kody SMS ani instalację aplikacji."
+  );
+  let detail = parts.join(" ");
   if (numerTel?.operatorName) detail = `Operator według numeracji: ${numerTel.operatorName}. ${detail}`;
-
-  return {
-    kind: "unknown",
-    bucket: "unknown",
-    title: "Nieznany",
-    detail,
-    sources,
-    isScamSignal: false,
-  };
+  return result("unknown", "Nieznany", detail, { conflict });
 }
 
-function opinionVerdict(kind, bucket, title, report, fallback) {
-  const parts = [fallback];
+const BUCKETS = {
+  spoofing: "scam",
+  dangerous: "scam",
+  suspicious: "suspicious",
+  reported: "suspicious",
+  likelySafe: "likely_legitimate",
+  unknown: "unknown",
+};
+
+function conflictNote(safe, risky) {
+  const names = (list) => [...new Set(list.map((f) => f.name))].join(", ");
+  return `Źródła się różnią: ${names(safe)} nie widzi zagrożenia, a ${names(risky)} tak. Wybieramy ostrożniejszą ocenę.`;
+}
+
+function opinionCounts(report) {
+  const parts = [];
   if (report.totalOpinions > 0) parts.push(`Liczba opinii: ${report.totalOpinions}.`);
   if (report.sightings30d > 0) parts.push(`Wzmianki z 30 dni: ${report.sightings30d}.`);
-  parts.push("Rozłącz się i oddzwoń na numer ze strony banku albo urzędu.");
-  return {
-    kind,
-    bucket,
-    title,
-    detail: parts.join(" "),
-    sources: ["NumerTel.pl"],
-    isScamSignal: true,
-  };
+  return parts;
 }
 
 export const PUBLIC = {
   ukePage: "https://numeracja.uke.gov.pl/pl/orvc_tables",
+  ukeNumbering: "https://numeracja.uke.gov.pl/pl",
   numerTel: "https://numertel.pl",
   numerTelCheck: (national) => `https://numertel.pl/api/v1/check/${national}`,
 };

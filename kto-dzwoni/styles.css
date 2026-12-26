@@ -109,3 +109,49 @@ button.secondary {
 a { color: var(--amber); }
 
 .disclaimer { margin-top: 1rem; font-size: 0.9rem; }
+
+.result h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.finding {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.finding strong { color: var(--text); }
+
+.badge {
+  flex: none;
+  min-width: 6.5rem;
+  text-align: center;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #2a3340;
+  color: var(--text);
+}
+
+.finding.scam .badge, .finding.danger .badge { background: var(--red); color: #1a0d0b; }
+.finding.suspicious .badge, .finding.caution .badge { background: var(--orange); color: #1a1408; }
+.finding.safe .badge { background: var(--green); color: #0d1a12; }
+.finding.unavailable { opacity: 0.7; }
+
+.conflict { color: var(--orange); }

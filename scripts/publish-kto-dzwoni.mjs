@@ -11,9 +11,11 @@ const required = [
   "styles.css",
   "app.js",
   "lookup.js",
+  "numbering.js",
   "sw.js",
   "manifest.webmanifest",
   "uke-dno.json",
+  "uke-numeracja.json",
   "icons/icon-192.png",
   "icons/icon-512.png",
 ]

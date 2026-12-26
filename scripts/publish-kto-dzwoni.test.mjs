@@ -10,6 +10,7 @@ import {
   activeDnoNumbers,
   evaluateVerdict,
 } from "../kto-dzwoni/lookup.js"
+import { parseNumberingSnapshot } from "../kto-dzwoni/numbering.js"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const source = join(root, "kto-dzwoni")
@@ -48,6 +49,23 @@ test("bundled DNO lookup still flags a spoofed Polish number", () => {
   assert.equal(verdict.bucket, "scam")
 })
 
+test("bundled numbering plan flags 703 999 999 as premium rate", () => {
+  const dno = JSON.parse(readFileSync(join(source, "uke-dno.json"), "utf8"))
+  const plan = JSON.parse(readFileSync(join(source, "uke-numeracja.json"), "utf8"))
+  const verdict = evaluateVerdict({
+    number: normalizePhone("703 999 999"),
+    dnoNumbers: activeDnoNumbers(parseUkeJson(dno)),
+    numerTel: null,
+    numerTelFailed: true,
+    numbering: parseNumberingSnapshot(plan),
+  })
+  const finding = verdict.findings.find((f) => f.id === "uke_plan")
+  assert.equal(verdict.title, "Podejrzany")
+  assert.ok(verdict.sources.includes("Plan numeracji UKE"))
+  assert.equal(finding.signal, "suspicious")
+  assert.match(finding.summary, /podwyższonej opłacie/)
+})
+
 test("publish copies the PWA to site-root public/kto-dzwoni with index.html", () => {
   const build = spawnSync("npx", ["quartz", "build"], {
     cwd: root,
@@ -61,7 +79,9 @@ test("publish copies the PWA to site-root public/kto-dzwoni with index.html", ()
   })
   assert.equal(publish.status, 0, publish.stderr || publish.stdout)
 
-  assert.equal(existsSync(join(published, "index.html")), true)
+  for (const file of ["index.html", "numbering.js", "uke-numeracja.json", "uke-dno.json"]) {
+    assert.equal(existsSync(join(published, file)), true, file)
+  }
   assert.equal(existsSync(join(root, "public", "index.html")), true)
   assert.equal(existsSync(join(root, "public", "static", "kto-dzwoni", "index.html")), false)
 
