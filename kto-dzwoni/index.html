@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#12161c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Kto dzwoni" />
+    <meta name="description" content="Sprawdź, czy połączenie z nieznanego polskiego numeru wygląda na oszustwo." />
+    <title>Kto dzwoni</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <p class="eyebrow">Polska · publiczne źródła</p>
+        <h1>Kto dzwoni</h1>
+        <p class="lead">Wpisz albo wklej numer z nieznanego połączenia. Aplikacja sprawdzi wykaz DNO UKE i opinie NumerTel.</p>
+        <p id="dno-status" class="status">Wczytywanie wykazu DNO…</p>
+      </header>
+
+      <form id="lookup-form" class="card">
+        <label for="phone">Numer z połączenia</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="np. 22 598 40 44" />
+        <div class="actions">
+          <button type="button" id="paste-btn" class="secondary">Wklej</button>
+          <button type="submit" id="check-btn">Sprawdź</button>
+        </div>
+      </form>
+
+      <section id="result" class="card result" hidden></section>
+
+      <section class="card sources">
+        <h2>Skąd dane</h2>
+        <p>Wykaz DNO UKE to jawna lista numerów, które wolno tylko odbierać. Połączenie przychodzące z takiego numeru jest sfałszowane.</p>
+        <p><a href="https://numeracja.uke.gov.pl/pl/orvc_tables" rel="noopener">numeracja.uke.gov.pl — wykaz ORVC/DNO</a></p>
+        <p>NumerTel.pl zbiera publiczne opinie i oznacza numery z wykazu DNO. Limit bez klucza: 20 sprawdzeń dziennie.</p>
+        <p><a href="https://numertel.pl" rel="noopener">dane: numertel.pl</a></p>
+      </section>
+
+      <p class="disclaimer">
+        To narzędzie nie odbiera połączeń i nie zastępuje operatora. Brak ostrzeżenia nie oznacza, że rozmówca jest uczciwy.
+        Nie podawaj kodów BLIK, haseł ani nie instaluj aplikacji na prośbę dzwoniącego.
+      </p>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

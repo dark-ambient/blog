@@ -1,0 +1,111 @@
+:root {
+  color-scheme: dark;
+  --bg: #12161c;
+  --card: #1b222c;
+  --text: #f4efe4;
+  --muted: #b7b1a4;
+  --amber: #e8a838;
+  --red: #e15b4c;
+  --orange: #e09a3e;
+  --green: #6fbf8b;
+  --line: rgba(255, 255, 255, 0.08);
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at top, #1d2633, var(--bg) 42%);
+  color: var(--text);
+}
+
+.app {
+  width: min(100%, 34rem);
+  margin: 0 auto;
+  padding: 1.25rem 1rem 2.5rem;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--amber);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+
+h1 {
+  margin: 0.3rem 0 0.6rem;
+  font-size: 2.2rem;
+}
+
+.lead, .status, .disclaimer, .sources p, .result p {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: #121820;
+  color: var(--text);
+  font-size: 1.15rem;
+  padding: 0.85rem 0.9rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+button {
+  border: 0;
+  border-radius: 0.8rem;
+  padding: 0.85rem 1rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+button[type="submit"] {
+  flex: 1;
+  background: var(--amber);
+  color: #1a1408;
+}
+
+button.secondary {
+  background: #2a3340;
+  color: var(--text);
+}
+
+.result h2 {
+  margin: 0.2rem 0 0.6rem;
+  font-size: 1.8rem;
+}
+
+.result.scam h2 { color: var(--red); }
+.result.suspicious h2 { color: var(--orange); }
+.result.likely_legitimate h2 { color: var(--green); }
+
+.meta {
+  font-size: 0.9rem;
+}
+
+a { color: var(--amber); }
+
+.disclaimer { margin-top: 1rem; font-size: 0.9rem; }
